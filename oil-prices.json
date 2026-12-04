@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-12-04T05:52:14.075767+00:00",
+  "fetchedAt": "2026-12-04T14:41:37.828326+00:00",
   "source": "https://oil-price.bangchak.co.th/ApiOilPrice2/th",
   "data": [
     {
@@ -23,10 +23,10 @@
   "comparison": {
     "ptt": {
       "source": "https://orapiweb.pttor.com/oilservice/OilPrice.asmx",
-      "updatedAt": "11/26/2026 5:00:00 AM",
+      "updatedAt": "12/03/2026 5:00:00 AM",
       "grades": {
-        "gasohol_95": 37.44,
-        "gasohol_91": 37.07,
+        "gasohol_95": 38.19,
+        "gasohol_91": 37.82,
         "e20": 29.6,
         "e85": null,
         "diesel_b7": 39.34,

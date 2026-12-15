@@ -9,6 +9,8 @@ import java.io.File
 
 data class ReceiptScanResult(
     val date: String? = null,
+    // Receipt/pump time as HH:mm (24-hour), when the image shows one.
+    val time: String? = null,
     val liters: Double? = null,
     val pricePerLiter: Double? = null,
     val total: Double? = null,
@@ -16,7 +18,11 @@ data class ReceiptScanResult(
     val title: String? = null,
     val amount: Double? = null,
     val odometer: Double? = null,
+    // Sum of discount lines on a fuel receipt, in baht (positive number).
+    val discount: Double? = null,
 )
+
+private val TIME_PATTERN = Regex("^([01]?\\d|2[0-3]):[0-5]\\d$")
 
 /**
  * Calls the `scanReceipt` Cloud Function (functions/index.js), Claude/Anthropic-backed receipt
@@ -43,6 +49,7 @@ class ClaudeOcrRepository {
             val payload = result.data as? Map<String, Any?> ?: return@withContext null
             ReceiptScanResult(
                 date = payload["date"] as? String,
+                time = (payload["time"] as? String)?.trim()?.takeIf { TIME_PATTERN.matches(it) }?.padStart(5, '0'),
                 liters = (payload["liters"] as? Number)?.toDouble(),
                 pricePerLiter = (payload["pricePerLiter"] as? Number)?.toDouble(),
                 total = (payload["total"] as? Number)?.toDouble(),
@@ -50,6 +57,7 @@ class ClaudeOcrRepository {
                 title = payload["title"] as? String,
                 amount = (payload["amount"] as? Number)?.toDouble(),
                 odometer = (payload["odometer"] as? Number)?.toDouble(),
+                discount = (payload["discount"] as? Number)?.toDouble()?.let { kotlin.math.abs(it) }?.takeIf { it > 0.0 },
             )
         }.getOrNull()
     }

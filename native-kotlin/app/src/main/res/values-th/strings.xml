@@ -273,6 +273,7 @@
     <string name="label_discount_per_liter">ส่วนลด (บาท/ลิตร)</string>
     <string name="label_discount_flat">ส่วนลด (บาท)</string>
     <string name="label_discount_unit">หน่วยส่วนลด</string>
+    <string name="label_discount_net_paid">ยอดจ่ายจริงหลังหักส่วนลด: %1$s บาท (ช่องราคารวมด้านบนคือยอดก่อนหักส่วนลด)</string>
     <string name="unit_baht">บาท</string>
     <string name="unit_baht_per_liter">บาท/ลิตร</string>
     <string name="label_missed_previous_fillup">ก่อนหน้าพลาดการ เติม-เพิ่ม</string>

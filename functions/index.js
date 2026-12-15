@@ -56,7 +56,7 @@ function extractJsonPayload(text) {
 
 function safeJson(text) {
   const parsed = JSON.parse(extractJsonPayload(text));
-  const allowed = ['date', 'liters', 'pricePerLiter', 'total', 'station', 'title', 'amount', 'odometer'];
+  const allowed = ['date', 'time', 'liters', 'pricePerLiter', 'total', 'discount', 'station', 'title', 'amount', 'odometer'];
   return Object.fromEntries(allowed.filter(key => parsed[key] !== undefined).map(key => [key, parsed[key]]));
 }
 
@@ -429,13 +429,16 @@ async function handleScanReceipt(request) {
   const schema = isOdometer
     ? '{"odometer":number|null}'
     : isFuel
-      ? '{"date":"YYYY-MM-DD or null","liters":number|null,"pricePerLiter":number|null,"total":number|null,"station":string|null}'
+      ? '{"date":"YYYY-MM-DD or null","time":"HH:mm (24-hour) or null","liters":number|null,"pricePerLiter":number|null,"total":number|null,"discount":number|null,"station":string|null}'
       : '{"date":"YYYY-MM-DD or null","title":string|null,"amount":number|null}';
   const prompt = isOdometer
     ? `Read the odometer (total distance / mileage) display on this car instrument cluster photo. Return JSON only using ${schema}. Ignore speed, RPM, fuel gauge, clock, and warning lights — only the cumulative odometer reading. If there's a smaller trip/tenths digit shown in a different color or box, include it as a decimal. Use null if no odometer digits are legible.`
     : `Extract this ${isFuel ? 'fuel ' : ''}receipt. Return JSON only using ${schema}. Use null when unreadable, convert Buddhist years to Gregorian${isFuel ? ', and normalize fuel volume to liters and unit price to price per liter' : ''}.` +
       (isFuel
-        ? ' Thai fuel receipts always use "." as the decimal point, never as a thousands separator — e.g. "36.500L" means 36.5 liters and "36.71" is 36.71 baht per liter, not thirty-six thousand of anything. The product line is often one compact line like "<fuel name> <liters>L,<currency symbol><price per liter>" (e.g. "GASOHOL 95/36.500L,฿36.71"); the grand total is a separate line usually labeled "Total" or "รวม" near the bottom, and is typically in the hundreds to low thousands of baht for a single fill-up — sanity-check that "total" is not accidentally the liters or price-per-liter value with extra zeros appended. Before answering, verify liters × pricePerLiter ≈ total (within normal rounding); if your three readings don\'t roughly agree, re-read the receipt image rather than reporting numbers that don\'t reconcile, and set a field to null instead of guessing if you cannot read it with confidence — a missing value the user fills in by hand is far less harmful than a wrong one.'
+        ? ' Thai fuel receipts always use "." as the decimal point, never as a thousands separator — e.g. "36.500L" means 36.5 liters and "36.71" is 36.71 baht per liter, not thirty-six thousand of anything. The product line is often one compact line like "<fuel name> <liters>L,<currency symbol><price per liter>" (e.g. "GASOHOL 95/36.500L,฿36.71"); the grand total is a separate line usually labeled "Total" or "รวม" near the bottom, and is typically in the hundreds to low thousands of baht for a single fill-up — sanity-check that "total" is not accidentally the liters or price-per-liter value with extra zeros appended. Before answering, verify liters × pricePerLiter ≈ total (within normal rounding); if your three readings don\'t roughly agree, re-read the receipt image rather than reporting numbers that don\'t reconcile, and set a field to null instead of guessing if you cannot read it with confidence — a missing value the user fills in by hand is far less harmful than a wrong one.' +
+          ' "total" is the gross fuel value BEFORE any discount (it should equal liters × pricePerLiter). If the receipt shows discount/coupon/member/point lines (e.g. "ส่วนลด", "CRM", "Discount", a negative amount) put their combined size as a positive number in "discount" and do NOT subtract it from "total"; otherwise "discount" is null.' +
+          ' "time" is the transaction time printed on the receipt or pump, not the time the photo was taken; null if none is shown.' +
+          ' If the photo is a pump display instead of a printed receipt, it normally shows three numbers: the baht amount (largest), the liters, and the price per liter; read each from its own labelled row and never copy one row into another.'
         : '');
   let response;
   let rawBody;

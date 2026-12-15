@@ -294,6 +294,7 @@
     <string name="label_discount_per_liter">Discount (Baht/liter)</string>
     <string name="label_discount_flat">Discount (Baht)</string>
     <string name="label_discount_unit">Discount unit</string>
+    <string name="label_discount_net_paid">Paid after discount: %1$s baht (the total above is before discount)</string>
     <string name="unit_baht">Baht</string>
     <string name="unit_baht_per_liter">Baht/liter</string>
     <string name="label_missed_previous_fillup">Missed previous fill-up</string>

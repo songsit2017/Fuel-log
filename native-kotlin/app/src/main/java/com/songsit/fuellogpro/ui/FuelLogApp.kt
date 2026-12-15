@@ -146,6 +146,10 @@ import com.songsit.fuellogpro.domain.model.Vehicle
 import com.songsit.fuellogpro.domain.model.VehicleFormValues
 import com.songsit.fuellogpro.domain.DueLevel
 import com.songsit.fuellogpro.domain.calculateMaintenanceStatus
+import com.songsit.fuellogpro.domain.FuelScanValues
+import com.songsit.fuellogpro.domain.fuelDiscountTotal
+import com.songsit.fuellogpro.domain.grossAmount
+import com.songsit.fuellogpro.domain.reconcileFuelScan
 import com.songsit.fuellogpro.domain.model.MaintenanceTask
 import com.songsit.fuellogpro.domain.model.Trip
 import com.songsit.fuellogpro.domain.model.totalCost
@@ -4168,7 +4172,9 @@ internal fun AddFuelScreen(
     var price by remember { mutableStateOf(editing?.pricePerLiter?.let { "%.2f".format(Locale.US, it) } ?: "") }
     var total by remember {
         mutableStateOf(
-            editing?.amount?.let { "%.2f".format(Locale.US, it) }
+            // Stored amount is net (after discount) but this field is the gross total the
+            // discount is subtracted from on save, so show the gross value when editing.
+            editing?.grossAmount()?.let { "%.2f".format(Locale.US, it) }
                 ?: run {
                     val l = liters.toDoubleOrNull()
                     val p = price.toDoubleOrNull()
@@ -4241,6 +4247,12 @@ internal fun AddFuelScreen(
     // icon spin while a receipt scan was in flight, and vice versa.
     var isScanningReceipt by remember { mutableStateOf(false) }
     var isScanningOdometer by remember { mutableStateOf(false) }
+    // Declared ahead of handlePicked, which fills them from a scanned receipt's discount line.
+    var discountEnabled by remember { mutableStateOf(editing?.discountEnabled ?: false) }
+    var discountAmount by remember {
+        mutableStateOf(editing?.discountAmount?.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: "")
+    }
+    var discountPerLiter by remember { mutableStateOf(editing?.discountPerLiter ?: false) }
     val handlePicked = { picked: List<String>, scanResult: ReceiptScanResult? ->
         isScanningReceipt = false
         isScanningOdometer = false
@@ -4248,10 +4260,38 @@ internal fun AddFuelScreen(
         // Claude OCR (functions/index.js scanReceipt) fills these when signed
         // in and reachable; falls back to on-device amount-only OCR otherwise.
         scanResult?.date?.let { date = it }
+        scanResult?.time?.let { time = it }
         scanResult?.station?.let { station = it }
-        scanResult?.liters?.let { liters = "%.2f".format(Locale.US, it); onLitersCommit() }
-        scanResult?.pricePerLiter?.let { price = "%.2f".format(Locale.US, it); onPriceCommit() }
-        scanResult?.total?.let { total = "%.2f".format(Locale.US, it); onTotalCommit() }
+        // Reconcile the three readings first and set them together. Feeding them one by one
+        // through the onXCommit handlers let a misread liters value re-derive price/L from the
+        // total (e.g. 1,450 ÷ 22.45 = 64.59) and overwrite the price that was read correctly.
+        val scanned = scanResult?.let {
+            reconcileFuelScan(
+                FuelScanValues(
+                    liters = it.liters,
+                    pricePerLiter = it.pricePerLiter,
+                    total = it.total,
+                    discount = it.discount,
+                ),
+            )
+        }
+        scanned?.liters?.let { liters = "%.2f".format(Locale.US, it) }
+        scanned?.pricePerLiter?.let { price = "%.2f".format(Locale.US, it) }
+        scanned?.total?.let { total = "%.2f".format(Locale.US, it) }
+        scanned?.discount?.let {
+            discountEnabled = true
+            discountPerLiter = false
+            discountAmount = "%.2f".format(Locale.US, it)
+        }
+        // With two or more readings reconcileFuelScan already derived the rest; with only one,
+        // combine it with whatever the user had already typed, as before.
+        if (scanned != null && listOfNotNull(scanned.liters, scanned.pricePerLiter, scanned.total).size == 1) {
+            when {
+                scanned.total != null -> onTotalCommit()
+                scanned.liters != null -> onLitersCommit()
+                else -> onPriceCommit()
+            }
+        }
         if (scanResult?.total == null) {
             scanResult?.amount?.takeIf { total.isBlank() }?.let { total = "%.2f".format(Locale.US, it); onTotalCommit() }
         }
@@ -4272,11 +4312,6 @@ internal fun AddFuelScreen(
         mutableStateOf(vehicleTankCapacity?.let { "%.1f".format(Locale.US, it) } ?: "")
     }
     var showTankLevelDialog by remember { mutableStateOf(false) }
-    var discountEnabled by remember { mutableStateOf(editing?.discountEnabled ?: false) }
-    var discountAmount by remember {
-        mutableStateOf(editing?.discountAmount?.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: "")
-    }
-    var discountPerLiter by remember { mutableStateOf(editing?.discountPerLiter ?: false) }
     var missedPreviousFillUp by remember { mutableStateOf(editing?.missedPreviousFillUp ?: false) }
     var weatherDescription by remember { mutableStateOf(editing?.weatherDescription) }
     var weatherTemperatureC by remember { mutableStateOf(editing?.weatherTemperatureC) }
@@ -4674,6 +4709,23 @@ internal fun AddFuelScreen(
                                 listOf(bahtLabel, bahtPerLiterLabel),
                                 modifier = Modifier.weight(1f),
                             ) { discountPerLiter = it == bahtPerLiterLabel }
+                        }
+                    }
+                    item {
+                        val grossValue = total.toDoubleOrNull()
+                        val litersValue = liters.toDoubleOrNull() ?: 0.0
+                        val discountValue = discountAmount.toDoubleOrNull() ?: 0.0
+                        if (grossValue != null && discountValue > 0.0) {
+                            val netPaid = (grossValue - fuelDiscountTotal(true, discountValue, discountPerLiter, litersValue))
+                                .coerceAtLeast(0.0)
+                            Text(
+                                stringResource(
+                                    com.songsit.fuellogpro.R.string.label_discount_net_paid,
+                                    "%,.2f".format(Locale.US, netPaid),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
                 }
